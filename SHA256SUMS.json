@@ -3,7 +3,7 @@
   "scope": "complete_repository_tree_candidate",
   "source_base_commit": "08efb251973a0ce87bd704c67e118ed5bb24ef1a",
   "file_count": 51,
-  "global_sha256": "51b36925694c14e32f8d2ab337dd5c962ca75340f7e32bf20d98feb55bfa2f5e",
+  "global_sha256": "02a20749cda7b8dc3d27b79a24e0619a4e560c9f255c0576bd62bd4323350415",
   "algorithm": "SHA-256",
   "aggregation": "SHA256(concat(sorted(relative UTF-8 path + NUL + per-file sha256 hex + LF)))",
   "self_excluded": true,
@@ -184,7 +184,7 @@
     },
     {
       "path": "tests/test_repository_manifest.py",
-      "sha256": "74b10338b9d2f537ad0a4ced7f17109ee2e951481d471d2c5f570e7a5f1d9d40"
+      "sha256": "777b512da3922a4c6ac8e25cdc3565edc87a0e1ebdf75e54bb9a48dcea51fc91"
     },
     {
       "path": "tools/build_evidence_envelope.py",
@@ -196,7 +196,7 @@
     },
     {
       "path": "tools/verify_repository_manifest.py",
-      "sha256": "b180ed5da46b748dc09a5e2a7702bc0220cda60c8b26f3817a7352772f56a526"
+      "sha256": "2fe07440245f373c994c0b5ceba52fa986729a62cb995e903173b95f46fe72e3"
     },
     {
       "path": "validators/validate_dependency_exit_fixtures.py",

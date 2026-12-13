@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Read-only SHA-256 inventory check for an exact Git checkout.
+"""Read-only SHA-256 inventory check bound to the stage-zero Git index.
 
-A passing result shows only that tracked bytes match the untrusted manifest.
+A passing result shows only that indexed bytes match the untrusted manifest.
 It does NOT authenticate author, keys, source, human decisions, field data or ISO.
 """
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path, PurePosixPath
@@ -34,13 +35,13 @@ def _tracked(root: Path):
         if not item:
             continue
         header, raw_path = item.split(b"\t", 1)
-        mode, _blob, stage = header.decode("ascii").split(" ")
+        mode, blob, stage = header.decode("ascii").split(" ")
         path = raw_path.decode("utf-8", errors="strict")
         if path in files or stage != "0":
             raise ValueError("unmerged or duplicate Git index entry")
         if mode not in {"100644", "100755"}:
             raise ValueError("gitlink, symlink or unsupported Git mode")
-        files[path] = mode
+        files[path] = blob
     return files
 
 
@@ -53,6 +54,33 @@ def _path_safe(path: object) -> bool:
     return not any(part in {"", ".", ".."} for part in path.split("/")) and pure.as_posix() == path
 
 
+def _object_format(root: Path) -> str:
+    run = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-object-format"],
+                         check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         timeout=15)
+    name = run.stdout.decode("ascii").strip()
+    if name not in {"sha1", "sha256"}:
+        raise ValueError("unsupported Git object format")
+    return name
+
+
+def _regular_path(root: Path, name: str) -> Path:
+    target = root
+    for part in PurePosixPath(name).parts:
+        target = target / part
+        if target.is_symlink():
+            raise ValueError("unsafe filesystem entry")
+    if not target.is_file() or not target.resolve().is_relative_to(root):
+        raise ValueError("missing file or unsafe filesystem entry")
+    return target
+
+
+def _blob_hasher(object_format: str, size: int):
+    digest = hashlib.new(object_format)
+    digest.update(f"blob {size}\0".encode("ascii"))
+    return digest
+
+
 def verify(root: Path, manifest_name: str = "SHA256SUMS.json") -> dict:
     problems = []
     try:
@@ -60,7 +88,15 @@ def verify(root: Path, manifest_name: str = "SHA256SUMS.json") -> dict:
         if not _path_safe(manifest_name):
             raise ValueError("unsafe manifest name")
         tracked = _tracked(root)
-        manifest = json.loads((root / manifest_name).read_text(encoding="utf-8"),
+        object_format = _object_format(root)
+        if manifest_name not in tracked:
+            raise ValueError("manifest is not indexed")
+        manifest_bytes = _regular_path(root, manifest_name).read_bytes()
+        manifest_blob = _blob_hasher(object_format, len(manifest_bytes))
+        manifest_blob.update(manifest_bytes)
+        if manifest_blob.hexdigest() != tracked[manifest_name]:
+            raise ValueError("manifest bytes differ from Git index")
+        manifest = json.loads(manifest_bytes.decode("utf-8"),
                               object_pairs_hook=_no_duplicate_keys)
         if not isinstance(manifest, dict) or manifest.get("self_excluded") is not True:
             raise ValueError("self-exclusion absent")
@@ -88,13 +124,18 @@ def verify(root: Path, manifest_name: str = "SHA256SUMS.json") -> dict:
             raise ValueError("Git tracked tree differs from inventory")
         aggregate = hashlib.sha256()
         for path, expected in sorted(entries):
-            target = root / path
-            if not target.is_file() or target.is_symlink() or not target.resolve().is_relative_to(root):
-                raise ValueError("missing file or unsafe filesystem entry")
+            target = _regular_path(root, path)
             digest = hashlib.sha256()
             with target.open("rb") as stream:
+                size = os.fstat(stream.fileno()).st_size
+                blob = _blob_hasher(object_format, size)
+                total = 0
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
+                    blob.update(chunk)
+                    total += len(chunk)
+            if total != size or blob.hexdigest() != tracked[path]:
+                raise ValueError("file bytes differ from Git index: " + path)
             if digest.hexdigest() != expected:
                 raise ValueError("file hash mismatch: " + path)
             aggregate.update(f"{path}\0{expected}\n".encode("utf-8"))
