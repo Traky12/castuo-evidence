@@ -1,0 +1,18 @@
+{
+  "manifest_version": "1.0",
+  "generated_at": "2026-12-22",
+  "scope": "changeset",
+  "file_count": 1,
+  "total_utf8_bytes": 3196,
+  "files": [
+    {
+      "path": "docs/UAVCOR-INTEROPERABILITY.md",
+      "sha256": "d68b35d3205c08299ea9220cd6fe50feea5c8e330af0c4cdc16958ab461ffcaa",
+      "utf8_bytes": 3196
+    }
+  ],
+  "aggregate_algorithm": "SHA256(UTF8(path + TAB + file_sha256 + LF))",
+  "aggregate_sha256": "4f2fec439d469316e7cae3900eef28f18d14df3bf754037ddfa020b858e875e0",
+  "manifest_self_hashed": false,
+  "status": "DOCUMENTATION_ONLY_PENDING_INDEPENDENT_REVIEW"
+}
